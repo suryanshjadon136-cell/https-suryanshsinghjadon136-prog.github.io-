@@ -23,14 +23,12 @@
   }
   .stage {
     height: 100dvh;
-    max-width: 780px;
+    max-width: 900px;
     margin: 0 auto;
-    display: flex;
-    flex-direction: column;
   }
   .scene {
     position: relative;
-    flex: 1 1 auto;
+    height: 100%;
     min-height: 0;
     overflow: hidden;
     touch-action: none;
@@ -41,7 +39,7 @@
   .closing {
     position: absolute;
     left: 50%;
-    bottom: max(14px, env(safe-area-inset-bottom, 0px));
+    bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 18px), var(--bottom-padding, 0px));
     transform: translate(-50%, 12px);
     width: max-content;
     max-width: 94%;
@@ -85,55 +83,7 @@
     pointer-events: none;
     z-index: 3;
   }
-  /* ---------- code panel ---------- */
-  .code {
-    flex: 0 0 auto;
-    background: #0c0a14;
-    border-top: 1px solid rgba(255,255,255,.09);
-    padding: 0 0 10px;
-  }
-  .code-head {
-    display: flex; align-items: center; gap: 7px;
-    padding: 9px 14px 7px;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: 12px; color: rgba(240,225,238,.6);
-  }
-  .dot { width: 10px; height: 10px; border-radius: 50%; }
-  .dot.r { background: #ff5f7a; } .dot.y { background: #ffc24d; } .dot.g { background: #3ddc97; }
-  .code-head .file { margin-left: 6px; color: #ffb3cd; }
-  .code-body {
-    display: flex;
-    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-    font-size: clamp(12px, 3.4vw, 14.5px);
-    line-height: 1.55;
-    padding: 2px 14px 0 0;
-    height: calc(1.55em * 10); overflow: hidden;
-  }
-  .nums {
-    flex: 0 0 34px;
-    text-align: right;
-    padding-right: 12px;
-    color: rgba(200,180,210,.32);
-    user-select: none;
-    white-space: pre;
-  }
-  .src { white-space: pre-wrap; word-break: break-word; color: #e8dff2; }
-  .src .kw  { color: #ff7ab0; }
-  .src .str { color: #ffd479; }
-  .src .num { color: #7ee0ff; }
-  .src .fn  { color: #b79bff; }
-  .src .cm  { color: rgba(190,200,180,.55); font-style: italic; }
-  .cursor {
-    display: inline-block;
-    width: 8px; height: 1.05em;
-    margin-left: 2px;
-    vertical-align: text-bottom;
-    background: #ff5c96;
-    animation: blink 1s steps(1) infinite;
-  }
-  @keyframes blink { 50% { opacity: 0; } }
   @media (prefers-reduced-motion: reduce) {
-    .cursor { animation: none; }
     .controls { display: none; }
   }
 </style>
@@ -150,16 +100,6 @@
     <div class="closing" id="closing">50 languages, ek hi naam — Ayuuu ❤️</div>
   </section>
 
-  <section class="code" aria-hidden="true">
-    <div class="code-head">
-      <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-      <span class="file">ayuuu.js</span>
-    </div>
-    <div class="code-body">
-      <div class="nums" id="nums"></div>
-      <div class="src"><span id="typed"></span><span class="cursor"></span></div>
-    </div>
-  </section>
 </main>
 
 <script>
@@ -223,31 +163,16 @@
   var TOKENS = ["ayuuu", "love", "shona", "jannu", "pyaar", "te amo",
     "사랑해", "愛してる", "أحبك", "ti amo", "❤", "ayuuu", "love"];
 
-  var CODE = [
-    'const ayuuu = "meri jaan";',
-    'const languages = 50;',
-    'const phrases = loadLove(languages);',
-    '',
-    'for (const words of phrases) {',
-    '  drawPortrait(words, ayuuu);',
-    '}',
-    '',
-    'light.sweep("pink → violet → gold");',
-    'say("ek hi naam — Ayuuu ❤️");'
-  ].join("\n");
 
   /* ---------------- dom ---------------- */
   var scene = document.getElementById("scene");
   var cv = document.getElementById("cv");
   var ctx = cv.getContext("2d");
   var closingEl = document.getElementById("closing");
-  var typedEl = document.getElementById("typed");
-  var numsEl = document.getElementById("nums");
   var btnPause = document.getElementById("btnPause");
   var btnReplay = document.getElementById("btnReplay");
   var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  numsEl.textContent = CODE.split("\n").map(function (_, i) { return i + 1; }).join("\n");
 
   /* ---------------- helpers ---------------- */
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
@@ -347,23 +272,6 @@
   scene.addEventListener("pointermove", function (e) { if (e.pointerType === "mouse" || pointer.active) setPointer(e); });
   window.addEventListener("pointerup", function () { pointer.active = false; });
 
-  /* ---------------- code typing ---------------- */
-  function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
-  function highlight(s) {
-    return esc(s)
-      .replace(/("(?:[^"\\]|\\.)*")/g, '<span class="str">$1</span>')
-      .replace(/\b(const|for|of)\b/g, '<span class="kw">$1</span>')
-      .replace(/\b(loadLove|drawPortrait|say|sweep)\b/g, '<span class="fn">$1</span>')
-      .replace(/\b(50)\b/g, '<span class="num">$1</span>');
-  }
-  var lastChars = -1;
-  function typeCode(t) {
-    var n = Math.floor(clamp(t / 14.2, 0, 1) * CODE.length);
-    if (n === lastChars) return;
-    lastChars = n;
-    typedEl.innerHTML = highlight(CODE.slice(0, n));
-  }
-
   /* ---------------- hearts ---------------- */
   function heart(x, y, s, alpha) {
     ctx.save();
@@ -382,8 +290,8 @@
   function draw(t) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    var cx = W / 2, cy = H * 0.45;
-    var portraitSize = Math.min(W, H) * 0.96;
+    var cx = W / 2, cy = H * 0.47;
+    var portraitSize = Math.min(W * 1.04, H * 0.84);
 
     /* background word-field: camera pulling back */
     var fieldAlpha = clamp(t / 1.1, 0, 1) * (1 - clamp((t - 5.2) / 2.4, 0, 1));
@@ -478,7 +386,7 @@
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      var base = Math.min(W * 0.16, 76);
+      var base = Math.min(W * 0.19, 92);
       ctx.font = "italic 600 " + base + "px 'Playfair Display', Georgia, serif";
       var w = ctx.measureText(item[1]).width;
       var fit = Math.min(1, (W * 0.90) / (w * 1.22));
@@ -510,7 +418,6 @@
     closingEl.style.opacity = cAlpha.toFixed(3);
     closingEl.style.transform = "translate(-50%," + ((1 - cAlpha) * 12) + "px)";
 
-    typeCode(t);
   }
 
   /* ---------------- clock / controls ---------------- */
@@ -521,7 +428,7 @@
     btnPause.setAttribute("aria-label", playing ? "Pause" : "Play");
   });
   btnReplay.addEventListener("click", function () {
-    elapsed = 0; lastChars = -1;
+    elapsed = 0;
     if (!playing) { playing = true; btnPause.textContent = "⏸"; }
   });
 
