@@ -130,6 +130,24 @@
     "Ma armastan sind", "Ես քեզ սիրում եմ"
   ];
 
+  /* opening sequence: featured one at a time, then each recedes into the portrait.
+     tx/ty = where the phrase settles inside the portrait (normalised coords) */
+  var FEATURED = [
+    { lang: "HINDI",    text: "Main tumse pyaar karta hoon", tx: 0.40, ty: 0.30 },
+    { lang: "SPANISH",  text: "Te amo",                      tx: 0.63, ty: 0.25 },
+    { lang: "FRENCH",   text: "Je t'aime",                   tx: 0.29, ty: 0.47 },
+    { lang: "URDU",     text: "Mujhe tumse mohabbat hai",    tx: 0.70, ty: 0.43 },
+    { lang: "JAPANESE", text: "Aishiteru",                   tx: 0.47, ty: 0.63 },
+    { lang: "KOREAN",   text: "Saranghae",                   tx: 0.59, ty: 0.73 },
+    { lang: "ARABIC",   text: "Uhibbuka",                    tx: 0.33, ty: 0.68 },
+    { lang: "BENGALI",  text: "Ami tomake bhalobashi",       tx: 0.67, ty: 0.60 },
+    { lang: "TAMIL",    text: "Naan unnai kadhalikkiren",    tx: 0.43, ty: 0.39 },
+    { lang: "GERMAN",   text: "Ich liebe dich",              tx: 0.56, ty: 0.34 },
+    { lang: "ITALIAN",  text: "Ti amo",                      tx: 0.27, ty: 0.58 },
+    { lang: "PUNJABI",  text: "Main tenu pyaar karda haan",  tx: 0.72, ty: 0.71 }
+  ];
+  var FEAT_START = 0.25, FEAT_SLOT = 0.8;
+
   /* ---------------- dom ---------------- */
   var scene = document.getElementById("scene");
   var cv = document.getElementById("cv");
@@ -178,6 +196,7 @@
 
   /* ---------------- dense word portrait (pre-rendered once) ---------------- */
   var portraitCv = null, glowCv = null, wordCount = 0;
+  var sampleData = null, sampleS = 0;
   function buildPortrait(img) {
     var S = 512, sample = document.createElement("canvas");
     sample.width = sample.height = S;
@@ -186,6 +205,7 @@
     var data;
     try { data = sctx.getImageData(0, 0, S, S).data; }
     catch (e) { return; }
+    sampleData = data; sampleS = S;
 
     /* soft photographic underlay so the face reads clearly between words */
     var under = document.createElement("canvas");
@@ -275,56 +295,45 @@
     g.drawImage(portraitCv, 0, 0, 512, 512);
   }
 
-  /* ---------------- macro layer: huge glowing phrases (pre-rendered) ---------------- */
-  var bigCv = null, BIG_W = 1200, BIG_H = 1600;
-  function buildBig() {
-    bigCv = document.createElement("canvas");
-    bigCv.width = BIG_W; bigCv.height = BIG_H;
-    var b = bigCv.getContext("2d");
+  /* ---------------- ambient layer: smaller phrases around the edges ---------------- */
+  var ambientCv = null, AMB_W = 1200, AMB_H = 1600;
+  function buildAmbient() {
+    ambientCv = document.createElement("canvas");
+    ambientCv.width = AMB_W; ambientCv.height = AMB_H;
+    var b = ambientCv.getContext("2d");
     b.textAlign = "left";
     b.textBaseline = "middle";
-    var sizes = [66, 104, 54, 128, 76, 58, 112, 62, 92, 56, 120, 70, 60, 100, 64, 84];
-    var y = 30, row = 0;
-    while (y < BIG_H + 80) {
+    var sizes = [38, 56, 34, 66, 46, 36, 60, 40, 52, 36, 64, 44, 38, 54, 40, 48];
+    var y = 26, row = 0;
+    while (y < AMB_H + 60) {
       var fs = sizes[row % sizes.length];
       var italic = row % 3 === 1;
       b.font = (italic ? "italic " : "") + "600 " + fs + "px 'Playfair Display', Georgia, serif";
-      var x = -hash(row * 5.3) * 160;
+      var x = -hash(row * 5.3) * 140;
       var idx = Math.floor(hash(row * 7.9 + 2) * PHRASES.length);
-      while (x < BIG_W) {
+      while (x < AMB_W) {
         var phrase = PHRASES[idx % PHRASES.length];
         idx++;
         var bright = hash(idx * 3.1 + row * 17);
-        var c = ramp(0.35 + bright * 0.6);
-        b.shadowColor = "rgba(255,170,60," + (bright * 0.55).toFixed(3) + ")";
-        b.shadowBlur = bright > 0.72 ? 26 : 0;
-        b.fillStyle = "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + (0.30 + bright * 0.55).toFixed(3) + ")";
+        var c = ramp(0.30 + bright * 0.55);
+        b.shadowColor = "rgba(255,170,60," + (bright * 0.35).toFixed(3) + ")";
+        b.shadowBlur = bright > 0.78 ? 18 : 0;
+        b.fillStyle = "rgba(" + (c[0] | 0) + "," + (c[1] | 0) + "," + (c[2] | 0) + "," + (0.16 + bright * 0.30).toFixed(3) + ")";
         b.fillText(phrase, x, y);
         x += b.measureText(phrase).width + fs * 0.42;
       }
-      y += fs * 1.14;
+      y += fs * 1.16;
       row++;
     }
     b.shadowBlur = 0;
-    /* soft dark pool behind the centre line so it glows clean */
-    var pool = b.createRadialGradient(BIG_W / 2, BIG_H / 2, 40, BIG_W / 2, BIG_H / 2, 560);
-    pool.addColorStop(0, "rgba(10,5,2,0.72)");
-    pool.addColorStop(0.55, "rgba(10,5,2,0.42)");
-    pool.addColorStop(1, "rgba(10,5,2,0)");
+    /* dark pool in the middle so the featured phrase glows clean,
+       while the smaller languages stay softly visible around the edges */
+    var pool = b.createRadialGradient(AMB_W / 2, AMB_H / 2, 30, AMB_W / 2, AMB_H / 2, 600);
+    pool.addColorStop(0, "rgba(9,5,2,0.88)");
+    pool.addColorStop(0.5, "rgba(9,5,2,0.62)");
+    pool.addColorStop(1, "rgba(9,5,2,0)");
     b.fillStyle = pool;
-    b.fillRect(0, 0, BIG_W, BIG_H);
-    b.textAlign = "center";
-    b.font = "italic 700 168px 'Playfair Display', Georgia, serif";
-    b.shadowColor = "rgba(255,176,66,0.95)";
-    b.shadowBlur = 64;
-    b.fillStyle = "#fff6e0";
-    b.fillText("I love you", BIG_W / 2, BIG_H / 2);
-    b.shadowBlur = 18;
-    b.fillText("I love you", BIG_W / 2, BIG_H / 2);
-    b.shadowBlur = 0;
-    b.font = "500 34px system-ui, sans-serif";
-    b.fillStyle = "rgba(255,214,160,0.85)";
-    b.fillText("—  English  —", BIG_W / 2, BIG_H / 2 + 128);
+    b.fillRect(0, 0, AMB_W, AMB_H);
   }
 
   /* ---------------- sizing ---------------- */
@@ -340,7 +349,7 @@
     vigGrad = ctx.createRadialGradient(W / 2, H * 0.46, Math.min(W, H) * 0.34, W / 2, H * 0.46, Math.max(W, H) * 0.72);
     vigGrad.addColorStop(0, "rgba(0,0,0,0)");
     vigGrad.addColorStop(1, "rgba(0,0,0,0.55)");
-    if (reduced && ready) draw(10.6);
+    if (reduced && ready) draw(18.8);
   }
   window.addEventListener("resize", resize);
 
@@ -374,7 +383,7 @@
   }
 
   /* ---------------- main draw: one continuous camera move ---------------- */
-  var LOOP = 19;
+  var LOOP = 24;
   function draw(t) {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.fillStyle = bgGrad;
@@ -382,16 +391,18 @@
     var cx = W / 2, cy = H * 0.45;
     var portraitSize = Math.min(W * 1.32, H * 0.92);
 
-    var pull = smoother((t - 0.9) / 7.5);        /* 0.9s -> 8.4s pull-out */
-    var zoom = smoother((t - 16.1) / 2.8);       /* 16.1s -> 18.9s zoom back in */
+    var pull = smoother((t - 0.7) / 12.6);       /* one continuous pull-back through the opening */
+    var zoom = smoother((t - 20.8) / 2.7);       /* 20.8s -> 23.5s zoom back in */
     var k = pull * (1 - zoom);                   /* 0 = macro, 1 = full portrait */
 
     /* portrait layer */
-    var pAlpha = smooth((t - 1.4) / 2.2) * (1 - smooth((zoom - 0.62) / 0.38));
+    /* portrait forms faintly behind the opening phrases, then resolves fully */
+    var pAlpha = Math.min(1, 0.16 * smooth((t - 0.9) / 2.5) + 0.84 * smooth((t - 7.8) / 3.6))
+      * (1 - smooth((zoom - 0.60) / 0.40));
     var ps = 0, px = 0, py = 0;
     if (portraitCv && pAlpha > 0.005) {
       var scale = Math.exp(lerp(Math.log(3.4), 0, k));
-      scale *= 1 + 0.007 * Math.sin((t - 8.4) * 0.8) * smooth((k - 0.9) / 0.1);
+      scale *= 1 + 0.007 * Math.sin((t - 13.3) * 0.8) * smooth((k - 0.9) / 0.1);
       ps = portraitSize * scale;
       var ax = lerp(0.545, 0.5, k), ay = lerp(0.405, 0.5, k);
       px = cx - ax * ps; py = cy - ay * ps;
@@ -408,26 +419,87 @@
       ctx.restore();
     }
 
-    /* macro layer of huge phrases, shrinking away as camera pulls out,
-       then staying as a faint ambient field behind the portrait */
-    var bigAlpha = Math.max(1 - smooth((t - 2.6) / 2.4), smooth((zoom - 0.48) / 0.52), 0.10 * smooth(k));
-    if (bigCv && bigAlpha > 0.005) {
-      var bigScale = lerp(1.05, 0.92, pull * (1 - zoom));
-      bigScale *= 1 + 0.012 * Math.sin(t * 0.9) * (1 - k);
-      var cover = Math.max(W / BIG_W, H / BIG_H) * bigScale;
-      var bw = BIG_W * cover, bh = BIG_H * cover;
+    /* smaller phrases around the edges: strong during the opening,
+       settling to a faint field behind the portrait, returning on zoom-in */
+    var ambAlpha = lerp(0.80, 0.12, k);
+    if (ambientCv && ambAlpha > 0.005) {
+      var ambScale = lerp(1.07, 0.94, k) * (1 + 0.010 * Math.sin(t * 0.8) * (1 - k));
+      var cover = Math.max(W / AMB_W, H / AMB_H) * ambScale;
+      var bw = AMB_W * cover, bh = AMB_H * cover;
       ctx.save();
-      ctx.globalAlpha = bigAlpha;
+      ctx.globalAlpha = ambAlpha;
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = "high";
-      ctx.drawImage(bigCv, cx - bw / 2, cy - bh / 2, bw, bh);
+      ctx.drawImage(ambientCv, cx - bw / 2, cy - bh / 2, bw, bh);
+      ctx.restore();
+    }
+
+    /* opening featured phrases: each comes forward in the centre, then
+       shrinks and travels back into the forming portrait, taking on the
+       colour of the words where it lands — no fade to black */
+    if (t < FEAT_START + FEATURED.length * FEAT_SLOT + 2.6) {
+      ctx.save();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (var fi = 0; fi < FEATURED.length; fi++) {
+        var f = FEATURED[fi];
+        var local = t - (FEAT_START + fi * FEAT_SLOT);
+        if (local < 0 || local > 2.45) continue;
+        var enter = smoother(local / 0.32);
+        /* ease-out recede: clears the centre quickly, then settles slowly
+           into the portrait so the next phrase reads clearly on its own */
+        var recede = Math.pow(smoother((local - 0.50) / 1.50), 0.38);
+        /* base size: large, fitted to the screen width */
+        ctx.font = "italic 700 100px 'Playfair Display', Georgia, serif";
+        var w100 = ctx.measureText(f.text).width;
+        var baseFs = clamp((W * 0.88) / w100 * 100, 24, Math.min(96, W * 0.20));
+        /* landing spot inside the portrait, tracked as the camera pulls back */
+        var landX = ps ? px + f.tx * ps : cx + (f.tx - 0.5) * portraitSize;
+        var landY = ps ? py + f.ty * ps : cy + (f.ty - 0.5) * portraitSize;
+        /* early on the portrait is huge; keep the landing spot in frame */
+        landX = clamp(landX, cx - portraitSize * 0.44, cx + portraitSize * 0.44);
+        landY = clamp(landY, cy - portraitSize * 0.44, cy + portraitSize * 0.44);
+        var finalFs = clamp((ps || portraitSize) * 0.013, 4.5, 11);
+        var fs2 = Math.exp(lerp(Math.log(baseFs), Math.log(finalFs), recede)) * lerp(0.80, 1, enter);
+        var fx = lerp(cx, landX, recede);
+        var fy = lerp(cy, landY, recede);
+        var alpha = smooth(local / 0.10) * lerp(1, 0.55, recede) * (1 - smooth((recede - 0.80) / 0.20) * 0.94);
+        /* colour blends from ivory-gold into the portrait tone at the landing spot */
+        var col = [255, 246, 224];
+        if (sampleData && recede > 0.02) {
+          var sx2 = clamp(Math.floor(f.tx * sampleS), 0, sampleS - 1);
+          var sy2 = clamp(Math.floor(f.ty * sampleS), 0, sampleS - 1);
+          var kk = (sy2 * sampleS + sx2) * 4;
+          if (sampleData[kk + 3] > 90) {
+            var tt2 = tone(sampleData[kk], sampleData[kk + 1], sampleData[kk + 2]);
+            var tc = ramp(clamp(tt2.v * 1.05 + 0.06, 0, 1));
+            col = [lerp(col[0], tc[0], recede), lerp(col[1], tc[1], recede), lerp(col[2], tc[2], recede)];
+          }
+        }
+        ctx.font = "italic 700 " + fs2.toFixed(1) + "px 'Playfair Display', Georgia, serif";
+        ctx.shadowColor = "rgba(255,176,66," + (0.9 * (1 - recede)).toFixed(3) + ")";
+        ctx.shadowBlur = Math.min(44, fs2 * 0.55) * (1 - recede);
+        var dim = 1 - 0.38 * recede;
+        ctx.fillStyle = "rgba(" + (col[0] * dim | 0) + "," + (col[1] * dim | 0) + "," + (col[2] * dim | 0) + "," + alpha.toFixed(3) + ")";
+        ctx.fillText(f.text, fx, fy);
+        ctx.shadowBlur = 0;
+        /* language label above, only while the phrase is in the centre */
+        var labelAlpha = smooth((local - 0.04) / 0.16) * (1 - smooth((local - 0.52) / 0.26));
+        if (labelAlpha > 0.01) {
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = "rgba(255,170,60,0.55)";
+          ctx.font = "600 " + clamp(W * 0.034, 11, 15) + "px system-ui, sans-serif";
+          ctx.fillStyle = "rgba(255,205,140," + (labelAlpha * 0.92).toFixed(3) + ")";
+          ctx.fillText(f.lang.split("").join("\u2009"), cx, cy - baseFs * 0.92);
+        }
+      }
       ctx.restore();
     }
 
     /* coloured light sweep + touch glow over the resolved portrait */
     if (portraitCv && pAlpha > 0.4 && k > 0.85) {
-      var sweepP = clamp((t - 9.0) / 4.6, 0, 1);
-      var sweepOn = t > 9.0 && t < 13.6;
+      var sweepP = clamp((t - 13.6) / 4.6, 0, 1);
+      var sweepOn = t > 13.6 && t < 18.2;
       var lx = cx + lerp(-0.52, 0.52, sweepP) * portraitSize;
       var ly = cy + Math.sin(sweepP * Math.PI * 1.6) * portraitSize * 0.15;
       var lAlpha = sweepOn ? Math.sin(sweepP * Math.PI) * 0.8 : 0;
@@ -473,9 +545,9 @@
     ctx.restore();
 
     /* floating hearts near the end */
-    if (t > 12.9 && t < 16.2) {
+    if (t > 17.5 && t < 20.5) {
       for (var hI = 0; hI < 14; hI++) {
-        var hp = ((t - 12.9) / 3.3 + hash(hI + 42)) % 1;
+        var hp = ((t - 17.5) / 3.0 + hash(hI + 42)) % 1;
         var hx = cx + (hash(hI + 7) - 0.5) * W * 0.85 + Math.sin(hp * 6 + hI) * 12;
         var hy = H * 0.92 - hp * H * 0.62;
         heart(hx, hy, 7 + hash(hI + 99) * 9, Math.sin(hp * Math.PI) * 0.8, hI % 3 === 0);
@@ -483,10 +555,10 @@
     }
 
     /* closing line + touch hint */
-    var cAlpha = smooth((t - 12.9) / 0.9) * (1 - smooth((t - 15.9) / 0.9));
+    var cAlpha = smooth((t - 17.5) / 0.9) * (1 - smooth((t - 20.1) / 0.9));
     closingEl.style.opacity = cAlpha.toFixed(3);
     closingEl.style.transform = "translate(-50%," + ((1 - cAlpha) * 12) + "px)";
-    var hintAlpha = smooth((t - 8.6) / 0.8) * (1 - smooth((t - 11.8) / 0.8)) * 0.85;
+    var hintAlpha = smooth((t - 13.5) / 0.8) * (1 - smooth((t - 16.4) / 0.8)) * 0.85;
     hintEl.style.opacity = hintAlpha.toFixed(3);
   }
 
@@ -526,14 +598,14 @@
   function start() {
     if (started) return;
     started = true;
-    buildBig();
+    buildAmbient();
     if (img.complete && img.naturalWidth) buildPortrait(img);
     ready = true;
     scene.setAttribute("data-words", String(wordCount));
     elapsed = 0;
     lastNow = performance.now();
     if (reduced) {
-      draw(10.6);
+      draw(18.8);
     } else {
       requestAnimationFrame(frame);
     }
